@@ -16,6 +16,7 @@
 ;;                 focus the frame and record it again
 ;;   unfocused     box cursor on an unfocused frame; paint
 ;;   split         focus the frame, split the window; paint both cursors
+;;   raised-row    record the cursor Y delta over raised and lowered text
 ;;
 ;; Records go to NEOMACS_COMMIT_RESULT_FILE as "CURSOR-FOCUS NAME VALUE".
 ;; Paint scenarios write the frame image to NEOMACS_DEBUG_SURFACE_READBACK_PNG
@@ -89,6 +90,37 @@ It is a settle, not a tolerance: every assertion compares exact pixels."
     (redisplay t)
     (sit-for 0.05)))
 
+(defun neo-cf-cursor-y (position)
+  "Return the physical cursor Y at POSITION."
+  (goto-char position)
+  (redisplay t)
+  (let ((cursor (window-cursor-info)))
+    (unless (and (vectorp cursor) (> (length cursor) 2))
+      (error "No physical cursor at position %d: %S" position cursor))
+    (aref cursor 2)))
+
+(defun neo-cf-raised-row-offsets ()
+  (set-face-attribute 'default nil :family "DejaVu Sans Mono" :height 120)
+  (erase-buffer)
+  (insert "plain row\n")
+  (let ((starts
+         (mapcar
+          (lambda (raise)
+            (let ((start (point)))
+              (insert "A-B\n")
+              (add-text-properties (1+ start) (+ start 2)
+                                   (list 'face '(:height 0.5)
+                                         'display (list 'raise raise)))
+              start))
+          '(0.5 -0.5))))
+    (set-window-start nil (point-min))
+    (unless (< (neo-cf-cursor-y (car starts)) (neo-cf-cursor-y (cadr starts)))
+      (error "Shifted glyphs must be on two distinct visible rows"))
+    (mapcar (lambda (start)
+              (let ((ordinary-y (neo-cf-cursor-y start)))
+                (- (neo-cf-cursor-y (1+ start)) ordinary-y)))
+            starts)))
+
 (defun neo-cf-run ()
   (condition-case err
       (pcase (getenv "NEOMACS_CF_SCENARIO")
@@ -111,6 +143,9 @@ It is a settle, not a tolerance: every assertion compares exact pixels."
          (neo-cf-settle)
          (neo-cf-emit "split" (frame-focus-state))
          (neo-cf-export)
+         (kill-emacs 0))
+        ("raised-row"
+         (neo-cf-emit "raised-row" (neo-cf-raised-row-offsets))
          (kill-emacs 0))
         (other (error "Unknown NEOMACS_CF_SCENARIO %S" other)))
     (error (neo-cf-fail err))))

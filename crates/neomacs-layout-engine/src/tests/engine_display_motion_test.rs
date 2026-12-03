@@ -5721,18 +5721,24 @@ fn cursor_geometry_stays_in_its_row_with_raised_small_text_and_preview_lines() {
         eval.eval_str("(overlay-put (make-overlay 15 31) 'after-string \"\\npreview\")")
             .unwrap();
         let mut engine = LayoutEngine::new_without_font_metrics();
+        let first_shifted = text.find('-').unwrap() + 1;
         for pos in 1..=text.len() {
             eval.eval_str(&format!("(goto-char {pos})")).unwrap();
             engine.layout_frame_rust(&mut eval, frame);
             let state = engine.last_frame_display_state.as_ref().unwrap();
             let presentation = state.materialize();
-            let Some(cursor) = presentation.active_cursor() else {
-                continue;
-            };
-            let Some(slot) = presentation.slot_glyph(cursor.slot_id) else {
-                continue;
-            };
-            let Some((_, y, _, height)) = slot.cell_rect() else {
+            let cell = presentation.active_cursor().and_then(|cursor| {
+                let slot = presentation.slot_glyph(cursor.slot_id)?;
+                Some((cursor, slot, slot.cell_rect()?))
+            });
+            if pos == first_shifted {
+                let (_, slot, _) = cell.expect("visible shifted character must have a cursor cell");
+                assert!(matches!(
+                    slot,
+                    neomacs_display_protocol::frame_glyphs::FrameGlyph::Char { char: '-', .. }
+                ));
+            }
+            let Some((cursor, _, (_, y, _, height))) = cell else {
                 continue;
             };
             assert!(

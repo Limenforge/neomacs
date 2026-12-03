@@ -71,7 +71,7 @@ fn observe(
         .start_session(&artifacts.join("session"))
         .unwrap();
     let result_path = artifacts.join("records.txt");
-    let paints = scenario != "focus-change";
+    let paints = !matches!(scenario, "focus-change" | "raised-row");
     let mut plan = GuiTestPlan::new(
         GuiBackend::LinuxX11,
         root,
@@ -174,6 +174,15 @@ fn cursor_on_an_unfocused_frame_matches_gnu_on_x11() {
         neo.red, gnu.red,
         "red cursor pixels (count, bbox) on an unfocused frame differ from GNU 31.1"
     );
+}
+
+/// Raising or lowering a glyph's ink does not move the cursor to a different
+/// row position, even when the glyph uses a smaller face.
+#[test]
+fn cursor_y_over_shifted_text_matches_gnu_on_x11() {
+    let (gnu, neo) = matches_gnu("raised-row");
+    assert_eq!(gnu.records, ["raised-row (0 0)"]);
+    assert_eq!(neo.records, gnu.records);
 }
 
 /// The window arm on a focused frame: the selected window draws its box, the
